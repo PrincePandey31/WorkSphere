@@ -1,0 +1,40 @@
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Prisma generated client
+**/src/generated/prisma/
+
+# Testing
+coverage/
+
+# Operating system
+.DS_Store
+Thumbs.db

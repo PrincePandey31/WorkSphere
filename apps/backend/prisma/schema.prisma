@@ -1,0 +1,559 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlatformRole {
+  USER
+  PLATFORM_ADMIN
+}
+
+enum OrganizationRole {
+  OWNER
+  PROJECT_MANAGER
+  MEMBER
+  AUDITOR
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum ProjectStatus {
+  PLANNED
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum MilestoneStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum EventStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @db.VarChar(150)
+  email         String         @unique @db.VarChar(255)
+  passwordHash  String
+  platformRole  PlatformRole   @default(USER)
+  isActive      Boolean        @default(true)
+  emailVerified Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  memberships   Membership[]   @relation("MembershipUser")
+  refreshTokens RefreshToken[] @relation("RefreshTokenUser")
+
+  @@map("users")
+}
+
+model Organization {
+  id                    String             @id @default(uuid()) @db.Uuid
+  name                  String             @db.VarChar(150)
+  slug                  String             @unique @db.VarChar(100)
+  description           String?
+  status                OrganizationStatus @default(ACTIVE)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  memberships           Membership[]       @relation("MembershipOrganization")
+  invitationRecords     Invitation[]       @relation("InvitationOrganization")
+  teamRecords           Team[]             @relation("TeamOrganization")
+  teamMemberRecords     TeamMember[]       @relation("TeamMemberOrganization")
+  projectRecords        Project[]          @relation("ProjectOrganization")
+  projectMemberRecords  ProjectMember[]    @relation("ProjectMemberOrganization")
+  milestoneRecords      Milestone[]        @relation("MilestoneOrganization")
+  taskRecords           Task[]             @relation("TaskOrganization")
+  taskAssigneeRecords   TaskAssignee[]     @relation("TaskAssigneeOrganization")
+  taskDependencyRecords TaskDependency[]   @relation("TaskDependencyOrganization")
+  commentRecords        Comment[]          @relation("CommentOrganization")
+  attachmentRecords     Attachment[]       @relation("AttachmentOrganization")
+  activityLogRecords    ActivityLog[]      @relation("ActivityLogOrganization")
+  auditLogRecords       AuditLog[]         @relation("AuditLogOrganization")
+  workflowRuleRecords   WorkflowRule[]     @relation("WorkflowRuleOrganization")
+  outboxEventRecords    OutboxEvent[]      @relation("OutboxEventOrganization")
+  workflowRunRecords    WorkflowRun[]      @relation("WorkflowRunOrganization")
+  notificationRecords   Notification[]     @relation("NotificationOrganization")
+  webhookEventRecords   WebhookEvent[]     @relation("WebhookEventOrganization")
+  jobFailureRecords     JobFailure[]       @relation("JobFailureOrganization")
+
+  @@map("organizations")
+}
+
+model Membership {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @db.Uuid
+  userId          String           @db.Uuid
+  role            OrganizationRole @default(MEMBER)
+  isActive        Boolean          @default(true)
+  joinedAt        DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  organization    Organization     @relation("MembershipOrganization", fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user            User             @relation("MembershipUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  invitationsSent Invitation[]     @relation("InvitationInvitedBy")
+  teamLinks       TeamMember[]     @relation("TeamMemberMembership")
+  projectsCreated Project[]        @relation("ProjectCreatedBy")
+  projectLinks    ProjectMember[]  @relation("ProjectMemberMembership")
+  tasksCreated    Task[]           @relation("TaskCreatedBy")
+  assignments     TaskAssignee[]   @relation("TaskAssigneeMembership")
+  comments        Comment[]        @relation("CommentAuthor")
+  attachments     Attachment[]     @relation("AttachmentUploader")
+  notifications   Notification[]   @relation("NotificationRecipient")
+  activity        ActivityLog[]    @relation("ActivityLogActor")
+  audit           AuditLog[]       @relation("AuditLogActor")
+
+  @@unique([organizationId, id])
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+  @@map("memberships")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(64)
+  familyId  String    @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation("RefreshTokenUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Invitation {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  email          String           @db.VarChar(255)
+  tokenHash      String           @unique @db.VarChar(64)
+  invitedById    String           @db.Uuid
+  role           OrganizationRole @default(MEMBER)
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation("InvitationOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invitedBy      Membership       @relation("InvitationInvitedBy", fields: [organizationId, invitedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, email, status])
+  @@map("invitations")
+}
+
+model Team {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String       @db.VarChar(150)
+  description    String?
+  archivedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation("TeamOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members        TeamMember[] @relation("TeamMemberTeam")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("teams")
+}
+
+model TeamMember {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  teamId         String       @db.Uuid
+  membershipId   String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("TeamMemberOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  team           Team         @relation("TeamMemberTeam", fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  membership     Membership   @relation("TeamMemberMembership", fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, teamId, membershipId])
+  @@index([organizationId, membershipId])
+  @@map("team_members")
+}
+
+model Project {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  name           String          @db.VarChar(150)
+  key            String          @db.VarChar(20)
+  description    String?
+  status         ProjectStatus   @default(PLANNED)
+  createdById    String          @db.Uuid
+  startAt        DateTime?
+  dueAt          DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation("ProjectOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      Membership      @relation("ProjectCreatedBy", fields: [organizationId, createdById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  members        ProjectMember[] @relation("ProjectMemberProject")
+  milestones     Milestone[]     @relation("MilestoneProject")
+  tasks          Task[]          @relation("TaskProject")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@index([organizationId, status])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  projectId      String       @db.Uuid
+  membershipId   String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("ProjectMemberOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project      @relation("ProjectMemberProject", fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  membership     Membership   @relation("ProjectMemberMembership", fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, membershipId])
+  @@index([organizationId, membershipId])
+  @@map("project_members")
+}
+
+model Milestone {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  projectId      String          @db.Uuid
+  name           String          @db.VarChar(150)
+  description    String?
+  status         MilestoneStatus @default(PENDING)
+  dueAt          DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation("MilestoneOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project         @relation("MilestoneProject", fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  tasks          Task[]          @relation("TaskMilestone")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, id])
+  @@index([organizationId, projectId, dueAt])
+  @@map("milestones")
+}
+
+model Task {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @db.Uuid
+  projectId        String           @db.Uuid
+  milestoneId      String?          @db.Uuid
+  parentId         String?          @db.Uuid
+  createdById      String           @db.Uuid
+  title            String           @db.VarChar(200)
+  description      String?
+  status           TaskStatus       @default(TODO)
+  priority         TaskPriority     @default(MEDIUM)
+  version          Int              @default(1)
+  estimatedMinutes Int?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  dueAt            DateTime?
+  archivedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  organization     Organization     @relation("TaskOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project          Project          @relation("TaskProject", fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        Membership       @relation("TaskCreatedBy", fields: [organizationId, createdById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignees        TaskAssignee[]   @relation("TaskAssigneeTask")
+  comments         Comment[]        @relation("CommentTask")
+  attachments      Attachment[]     @relation("AttachmentTask")
+  activity         ActivityLog[]    @relation("ActivityLogTask")
+  milestone        Milestone?       @relation("TaskMilestone", fields: [organizationId, projectId, milestoneId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  parent           Task?            @relation("TaskParent", fields: [organizationId, projectId, parentId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  subtasks         Task[]           @relation("TaskParent")
+  dependencies     TaskDependency[] @relation("TaskDependencyTask")
+  dependents       TaskDependency[] @relation("TaskDependencyDependsOn")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, id])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, status, dueAt])
+  @@index([organizationId, projectId, parentId])
+  @@index([organizationId, projectId, milestoneId])
+  @@map("tasks")
+}
+
+model TaskAssignee {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  taskId         String       @db.Uuid
+  membershipId   String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("TaskAssigneeOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  task           Task         @relation("TaskAssigneeTask", fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  membership     Membership   @relation("TaskAssigneeMembership", fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, taskId, membershipId])
+  @@index([organizationId, membershipId])
+  @@map("task_assignees")
+}
+
+model TaskDependency {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  projectId      String       @db.Uuid
+  taskId         String       @db.Uuid
+  dependsOnId    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("TaskDependencyOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  task           Task         @relation("TaskDependencyTask", fields: [organizationId, projectId, taskId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  dependsOn      Task         @relation("TaskDependencyDependsOn", fields: [organizationId, projectId, dependsOnId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, taskId, dependsOnId])
+  @@index([organizationId, projectId, taskId])
+  @@index([organizationId, projectId, dependsOnId])
+  @@map("task_dependencies")
+}
+
+model Comment {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  taskId         String       @db.Uuid
+  authorId       String       @db.Uuid
+  body           String
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation("CommentOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  task           Task         @relation("CommentTask", fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  author         Membership   @relation("CommentAuthor", fields: [organizationId, authorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, taskId, createdAt])
+  @@map("comments")
+}
+
+model Attachment {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  taskId         String       @db.Uuid
+  uploaderId     String       @db.Uuid
+  objectKey      String       @unique
+  fileName       String
+  contentType    String
+  sizeBytes      Int
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("AttachmentOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  task           Task         @relation("AttachmentTask", fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  uploader       Membership   @relation("AttachmentUploader", fields: [organizationId, uploaderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, taskId])
+  @@map("attachments")
+}
+
+model ActivityLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  taskId         String       @db.Uuid
+  actorId        String?      @db.Uuid
+  action         String       @db.VarChar(100)
+  version        Int?
+  before         Json?
+  after          Json?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("ActivityLogOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  task           Task         @relation("ActivityLogTask", fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actor          Membership?  @relation("ActivityLogActor", fields: [organizationId, actorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, taskId, version])
+  @@index([organizationId, taskId, createdAt])
+  @@map("activity_logs")
+}
+
+model AuditLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  actorId        String?      @db.Uuid
+  action         String       @db.VarChar(100)
+  resourceType   String
+  resourceId     String?
+  requestId      String?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("AuditLogOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor          Membership?  @relation("AuditLogActor", fields: [organizationId, actorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+model WorkflowRule {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  name           String        @db.VarChar(150)
+  trigger        String
+  conditions     Json
+  actions        Json
+  isEnabled      Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation("WorkflowRuleOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  runs           WorkflowRun[] @relation("WorkflowRunRule")
+
+  @@unique([organizationId, id])
+  @@index([organizationId, trigger, isEnabled])
+  @@map("workflow_rules")
+}
+
+model OutboxEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  eventType      String
+  aggregateId    String
+  payload        Json
+  dedupKey       String
+  status         EventStatus    @default(PENDING)
+  attempts       Int            @default(0)
+  availableAt    DateTime       @default(now())
+  lockedUntil    DateTime?
+  publishedAt    DateTime?
+  lastError      String?
+  createdAt      DateTime       @default(now())
+  organization   Organization   @relation("OutboxEventOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  workflowRuns   WorkflowRun[]  @relation("WorkflowRunEvent")
+  notifications  Notification[] @relation("NotificationEvent")
+  failures       JobFailure[]   @relation("JobFailureEvent")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, dedupKey])
+  @@index([status, availableAt])
+  @@index([status, lockedUntil])
+  @@map("outbox_events")
+}
+
+model WorkflowRun {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  ruleId         String       @db.Uuid
+  eventId        String       @db.Uuid
+  status         RunStatus    @default(PENDING)
+  attempts       Int          @default(0)
+  error          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation("WorkflowRunOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rule           WorkflowRule @relation("WorkflowRunRule", fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  event          OutboxEvent  @relation("WorkflowRunEvent", fields: [organizationId, eventId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, ruleId, eventId])
+  @@index([organizationId, eventId])
+  @@map("workflow_runs")
+}
+
+model Notification {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  recipientId    String       @db.Uuid
+  eventId        String?      @db.Uuid
+  dedupKey       String
+  title          String
+  body           String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("NotificationOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipient      Membership   @relation("NotificationRecipient", fields: [organizationId, recipientId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  event          OutboxEvent? @relation("NotificationEvent", fields: [organizationId, eventId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, recipientId, dedupKey])
+  @@index([organizationId, recipientId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model WebhookEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  provider       String
+  externalId     String
+  payload        Json
+  status         RunStatus    @default(PENDING)
+  receivedAt     DateTime     @default(now())
+  processedAt    DateTime?
+  organization   Organization @relation("WebhookEventOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([provider, externalId])
+  @@index([organizationId, receivedAt])
+  @@map("webhook_events")
+}
+
+model JobFailure {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  eventId        String?      @db.Uuid
+  queueName      String
+  jobId          String
+  attempts       Int          @default(0)
+  error          String
+  resolvedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation("JobFailureOrganization", fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  event          OutboxEvent? @relation("JobFailureEvent", fields: [organizationId, eventId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, queueName, jobId])
+  @@index([organizationId, resolvedAt, createdAt])
+  @@map("job_failures")
+}
