@@ -1,0 +1,5 @@
+'use client';
+import {useState} from 'react';
+import {Rows,Action,Panel,display} from './ui';
+export function MemberPicker({root,onPick,label='Add member'}:{root:string;onPick:(id:string)=>Promise<unknown>;label?:string}){const [id,setId]=useState('');return <><Rows path={root} render={r=><label className="actions"><input style={{width:'auto'}} type="radio" name={label+root} checked={id===(r.membershipId||r.id)} onChange={()=>setId(r.membershipId||r.id)}/>{display(r)} <span className="muted">{r.role||r.membership?.role}</span></label>}/>{id&&<Action label={label} run={()=>onPick(id)}/>}</>}
+export function History({path}:{path:string}){return <Panel title="Activity history"><Rows path={path} render={r=><><b>{r.action}</b><p className="muted">{r.createdAt?new Date(r.createdAt).toLocaleString():''} · {r.actorId||'System'}{r.version?` · Version ${r.version}`:''}</p><details><summary>Change details</summary><pre>{JSON.stringify(r.metadata??{before:r.before,after:r.after},null,2)}</pre></details></>}/></Panel>}

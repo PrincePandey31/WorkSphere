@@ -1,0 +1,10 @@
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {api,refresh,clearSession,ApiError} from '../src/lib/api';
+const user={id:'u1',name:'Test',email:'test@example.test',platformRole:'USER'};
+const response=(data:unknown,status=200)=>({status,ok:status>=200&&status<300,json:async()=>status>=400?{success:false,error:{message:String(data)}}:{success:true,data}} as Response);
+const fetchMock=vi.fn();
+beforeEach(()=>{clearSession();fetchMock.mockReset();vi.stubGlobal('fetch',fetchMock);Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_name:string,cb:()=>Promise<unknown>)=>cb()}});});
+afterEach(()=>vi.unstubAllGlobals());
+it('coalesces simultaneous refreshes',async()=>{fetchMock.mockResolvedValueOnce(response({accessToken:'new'})).mockResolvedValueOnce(response(user));const both=await Promise.all([refresh(),refresh()]);expect(both).toEqual(['new','new']);expect(fetchMock).toHaveBeenCalledTimes(2);});
+it('does not retry a stale task mutation',async()=>{fetchMock.mockResolvedValueOnce(response({accessToken:'new'})).mockResolvedValueOnce(response(user)).mockResolvedValueOnce(response('Stale version',409));await expect(api('/task','PATCH',{version:1})).rejects.toMatchObject({status:409});expect(fetchMock).toHaveBeenCalledTimes(3);});
+it('retries a 401 once with a rotated token',async()=>{fetchMock.mockResolvedValueOnce(response({accessToken:'old'})).mockResolvedValueOnce(response(user)).mockResolvedValueOnce(response('Expired',401)).mockResolvedValueOnce(response({accessToken:'new'})).mockResolvedValueOnce(response(user)).mockResolvedValueOnce(response({id:'task'}));await expect(api('/task')).resolves.toMatchObject({data:{id:'task'}});expect(fetchMock.mock.calls[5][1].headers.Authorization).toBe('Bearer new');});
