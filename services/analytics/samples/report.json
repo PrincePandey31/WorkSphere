@@ -1,0 +1,44 @@
+{
+  "asOf": "2026-12-05T00:00:00+00:00",
+  "periodStart": "2026-12-01T00:00:00+00:00",
+  "total": 3,
+  "completed": 1,
+  "open": 2,
+  "excluded": 0,
+  "overdue": 1,
+  "completionRate": 33.33,
+  "throughput": 1,
+  "onTimeRate": 100.0,
+  "cycleHours": 24.0,
+  "leadHours": 26.0,
+  "cycleSamples": 1,
+  "leadSamples": 1,
+  "deliverySamples": 1,
+  "missingCompletion": 0,
+  "unassignedOpen": 0,
+  "health": "AT_RISK",
+  "statusCounts": {
+    "TODO": 1,
+    "IN_PROGRESS": 1,
+    "IN_REVIEW": 0,
+    "DONE": 1
+  },
+  "workload": [
+    {
+      "memberId": "member-a",
+      "open": 1,
+      "overdue": 1,
+      "completedInPeriod": 1,
+      "estimatedOpenMinutes": 240,
+      "missingEstimate": 0
+    },
+    {
+      "memberId": "member-b",
+      "open": 2,
+      "overdue": 1,
+      "completedInPeriod": 0,
+      "estimatedOpenMinutes": 240,
+      "missingEstimate": 1
+    }
+  ]
+}

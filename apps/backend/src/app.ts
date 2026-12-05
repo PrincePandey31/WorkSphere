@@ -1,3 +1,4 @@
+import analyticsRoutes from './modules/analytics/analytics.routes.js';
 import taskRoutes from './modules/tasks/tasks.routes.js';
 import projectRoutes from './modules/projects/projects.routes.js';
 import workspaceRoutes from './modules/workspace/workspace.routes.js';
@@ -27,6 +28,7 @@ app.use('/api/v1/auth',authRoutes);
 app.use('/api/v1',workspaceRoutes);
 app.use('/api/v1',projectRoutes);
 app.use('/api/v1',taskRoutes);
+app.use('/api/v1',analyticsRoutes);
 app.use('/api/v1',accessRoutes);
 app.use((_req,_res,next)=>next(new ApiError(404,'NOT_FOUND','Resource not found')));
 app.use(errorHandler);
