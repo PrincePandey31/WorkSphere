@@ -1,0 +1,18 @@
+import {z} from 'zod';
+import {pagination,uuid} from '../workspace/workspace.validation.js';
+export {pagination,uuid};
+export const projectStatus=z.enum(['PLANNED','ACTIVE','ON_HOLD','COMPLETED','ARCHIVED']);
+export const milestoneStatus=z.enum(['PENDING','COMPLETED','CANCELLED']);
+const date=z.string().datetime({offset:true}).transform(s=>new Date(s)).nullable();
+const name=z.string().trim().min(2).max(150);
+const description=z.string().trim().max(2000).nullable();
+const fields=z.object({name,description:description.optional(),startAt:date.optional(),dueAt:date.optional()}).strict();
+export const projectCreate=fields.extend({key:z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,19}$/)});
+export const projectUpdate=fields.partial().refine(v=>Object.keys(v).length>0);
+export const projectTransition=z.object({status:projectStatus}).strict();
+export const memberCreate=z.object({membershipId:uuid}).strict();
+export const milestoneCreate=z.object({name,description:description.optional(),dueAt:date.optional()}).strict();
+export const milestoneUpdate=milestoneCreate.partial().refine(v=>Object.keys(v).length>0);
+export const milestoneTransition=z.object({status:milestoneStatus}).strict();
+export const projectList=pagination.extend({status:projectStatus.optional(),search:z.string().trim().min(1).max(150).optional()});
+export const milestoneList=pagination.extend({status:milestoneStatus.optional()});

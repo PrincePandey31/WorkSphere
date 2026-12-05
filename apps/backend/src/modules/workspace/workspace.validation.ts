@@ -1,0 +1,17 @@
+import {z} from 'zod';
+export const uuid=z.string().uuid();
+export const role=z.enum(['OWNER','PROJECT_MANAGER','MEMBER','AUDITOR']);
+const name=z.string().trim().min(2).max(150);
+const description=z.string().trim().max(2000).nullable();
+const slug=z.string().trim().toLowerCase().min(3).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const nonempty=(v:object)=>Object.keys(v).length>0;
+export const organizationCreate=z.object({name,slug,description:description.optional()}).strict();
+export const organizationUpdate=organizationCreate.partial().refine(nonempty);
+export const teamCreate=z.object({name,description:description.optional()}).strict();
+export const teamUpdate=teamCreate.partial().refine(nonempty);
+export const inviteCreate=z.object({email:z.string().trim().toLowerCase().email().max(255),role:z.enum(['PROJECT_MANAGER','MEMBER','AUDITOR']).default('MEMBER')}).strict();
+export const inviteAccept=z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+export const memberUpdate=z.object({role:role.optional(),isActive:z.boolean().optional()}).strict().refine(nonempty);
+export const teamMemberCreate=z.object({membershipId:uuid}).strict();
+export const pagination=z.object({page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(20)}).strict();
+export type Page=z.infer<typeof pagination>;

@@ -1,3 +1,5 @@
+import projectRoutes from './modules/projects/projects.routes.js';
+import workspaceRoutes from './modules/workspace/workspace.routes.js';
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
@@ -21,6 +23,8 @@ app.get('/ready',asyncRoute(async(_req,res)=>{
 }));
 app.get('/api/v1',(_req,res)=>{res.json({success:true,message:'Welcome to WorkSphere API'});});
 app.use('/api/v1/auth',authRoutes);
+app.use('/api/v1',workspaceRoutes);
+app.use('/api/v1',projectRoutes);
 app.use('/api/v1',accessRoutes);
 app.use((_req,_res,next)=>next(new ApiError(404,'NOT_FOUND','Resource not found')));
 app.use(errorHandler);
