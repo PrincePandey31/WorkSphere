@@ -1,0 +1,26 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { prisma } from './config/database.js';
+import { redis } from './config/redis.js';
+import { authConfig } from './config/auth.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import accessRoutes from './modules/auth/access.routes.js';
+import { requestId,errorHandler,ApiError,asyncRoute } from './middleware/errors.js';
+export const app=express();
+app.disable('x-powered-by');
+app.use(requestId,helmet(),cors({origin:authConfig.origin,credentials:true}),express.json({limit:'1mb'}),cookieParser());
+app.get('/health',(_req,res)=>{res.json({status:'healthy',service:'worksphere-api'});});
+app.get('/ready',asyncRoute(async(_req,res)=>{
+  const [db,cache]=await Promise.allSettled([prisma.$queryRaw`SELECT 1`,redis.ping()]);
+  const databaseReady=db.status==='fulfilled',redisReady=cache.status==='fulfilled' && cache.value==='PONG';
+  const ready=databaseReady&&redisReady;
+  res.status(ready?200:503).json({status:ready?'ready':'not_ready',services:{database:databaseReady?'connected':'unavailable',redis:redisReady?'connected':'unavailable'}});
+}));
+app.get('/api/v1',(_req,res)=>{res.json({success:true,message:'Welcome to WorkSphere API'});});
+app.use('/api/v1/auth',authRoutes);
+app.use('/api/v1',accessRoutes);
+app.use((_req,_res,next)=>next(new ApiError(404,'NOT_FOUND','Resource not found')));
+app.use(errorHandler);
