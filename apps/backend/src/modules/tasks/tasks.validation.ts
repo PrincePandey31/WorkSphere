@@ -1,0 +1,16 @@
+import {z} from 'zod';
+import {uuid,pagination} from '../workspace/workspace.validation.js';
+export {uuid,pagination};
+export const status=z.enum(['TODO','IN_PROGRESS','IN_REVIEW','DONE','CANCELLED']);
+export const priority=z.enum(['LOW','MEDIUM','HIGH','URGENT']);
+export const version=z.number().int().min(1).max(2147483646);
+const fields=z.object({title:z.string().trim().min(2).max(200),description:z.string().trim().max(10000).nullable().optional(),priority:priority.optional(),dueAt:z.string().datetime({offset:true}).transform(v=>new Date(v)).nullable().optional(),estimatedMinutes:z.number().int().min(0).max(1000000).nullable().optional(),milestoneId:uuid.nullable().optional()}).strict();
+export const create=fields.extend({parentId:uuid.nullable().optional()});
+export const update=fields.partial().extend({version}).refine(v=>Object.keys(v).length>1);
+export const transition=z.object({version,status}).strict();
+export const revision=z.object({version}).strict();
+export const assignment=revision.extend({membershipId:uuid});
+export const dependency=revision.extend({dependsOnId:uuid});
+export const comment=revision.extend({body:z.string().trim().min(1).max(10000)});
+export const attachment=revision.extend({fileName:z.string().trim().min(1).max(255).refine(v=>!/[\\/\x00-\x1f]/.test(v)&&v!=='.'&&v!=='..'),contentType:z.enum(['application/pdf','image/png','image/jpeg','text/plain','text/csv']),sizeBytes:z.number().int().min(0).max(25*1024*1024)});
+export const list=pagination.extend({status:status.optional(),priority:priority.optional(),search:z.string().trim().min(1).max(200).optional(),assigneeId:uuid.optional(),parentId:uuid.optional(),milestoneId:uuid.optional(),archived:z.enum(['true','false']).default('false')});

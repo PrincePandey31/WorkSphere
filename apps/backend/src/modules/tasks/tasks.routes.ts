@@ -1,0 +1,11 @@
+import {Router} from 'express';
+import {requireAuth} from '../../middleware/auth.js';
+import * as C from './tasks.controller.js';
+const router=Router();const root='/organizations/:organizationId/projects/:projectId/tasks',t=root+'/:taskId';
+router.post(root,requireAuth,C.create);router.get(root,requireAuth,C.list);router.get(t,requireAuth,C.get);router.patch(t,requireAuth,C.update);router.patch(t+'/status',requireAuth,C.transition);router.delete(t,requireAuth,C.archive);
+router.post(t+'/assignees',requireAuth,C.assign);router.delete(t+'/assignees/:membershipId',requireAuth,C.unassign);
+router.post(t+'/dependencies',requireAuth,C.addDependency);router.delete(t+'/dependencies/:dependsOnId',requireAuth,C.removeDependency);
+router.post(t+'/comments',requireAuth,C.addComment);router.patch(t+'/comments/:commentId',requireAuth,C.editComment);router.delete(t+'/comments/:commentId',requireAuth,C.deleteComment);
+router.post(t+'/attachments',requireAuth,C.addAttachment);router.delete(t+'/attachments/:attachmentId',requireAuth,C.removeAttachment);
+for(const kind of ['assignees','dependencies','comments','attachments','activity','subtasks'] as const)router.get(t+'/'+kind,requireAuth,C.related(kind));
+export default router;

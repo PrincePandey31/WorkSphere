@@ -1,0 +1,10 @@
+import {Router} from 'express';
+import {requireAuth} from '../../middleware/auth.js';
+import * as C from './projects.controller.js';
+const router=Router();const root='/organizations/:organizationId/projects';const p=root+'/:projectId';const m=p+'/milestones/:milestoneId';
+router.post(root,requireAuth,C.create);router.get(root,requireAuth,C.list);
+router.get(p,requireAuth,C.get);router.patch(p,requireAuth,C.update);router.delete(p,requireAuth,C.archive);router.patch(p+'/status',requireAuth,C.transition);
+router.get(p+'/members',requireAuth,C.members);router.post(p+'/members',requireAuth,C.addMember);router.delete(p+'/members/:membershipId',requireAuth,C.removeMember);
+router.get(p+'/milestones',requireAuth,C.milestones);router.post(p+'/milestones',requireAuth,C.createMilestone);router.get(m,requireAuth,C.getMilestone);router.patch(m,requireAuth,C.updateMilestone);router.patch(m+'/status',requireAuth,C.transitionMilestone);
+router.get(p+'/activity',requireAuth,C.history);
+export default router;
