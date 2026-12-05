@@ -12,6 +12,9 @@ import { redis } from './config/redis.js';
 import { authConfig } from './config/auth.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import accessRoutes from './modules/auth/access.routes.js';
+import swaggerUi from "swagger-ui-express";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { requestId,errorHandler,ApiError,asyncRoute } from './middleware/errors.js';
 export const app=express();
 import integrationRoutes, {
@@ -51,3 +54,24 @@ app.use(
   express.json({ limit: "1mb" }),
   cookieParser()
 );
+if (process.env.NODE_ENV === "development") {
+  const openapi = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "../../docs/api/openapi.json"
+      ),
+      "utf8"
+    )
+  );
+
+  app.get("/openapi.json", (_req, res) => {
+    res.json(openapi);
+  });
+
+  app.use(
+    "/docs",
+    swaggerUi.serve,
+    swaggerUi.setup(openapi)
+  );
+}

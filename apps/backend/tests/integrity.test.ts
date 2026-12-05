@@ -52,11 +52,36 @@ test('version predicate rejects stale update',async()=>{
   assert.equal(first.count,1); assert.equal(second.count,0);
  });
 });
-test('rejects invalid task version at database layer',async()=>{
- await assert.rejects(db.$transaction(async tx=>{
-  const a=await tx.organization.findUniqueOrThrow({where:{slug:'demo-alpha'}});
-  const t=await tx.task.findFirstOrThrow({where:{organizationId:a.id}});
-  await tx.$executeRaw`UPDATE tasks SET version = 0 WHERE id = ${t.id}::uuid`;
-  throw rollback;
- }), e=>typeof e==='object' && e!==null && 'code' in e && e.code==='P2010' && 'meta' in e && (e.meta as {code?:string})?.code==='23514');
+test('rejects invalid task version at database layer', async () => {
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      const a = await tx.organization.findUniqueOrThrow({
+        where: { slug: 'demo-alpha' }
+      });
+
+      const t = await tx.task.findFirstOrThrow({
+        where: { organizationId: a.id }
+      });
+
+      await tx.$executeRaw`
+        UPDATE tasks
+        SET version = 0
+        WHERE id = ${t.id}::uuid
+      `;
+
+      throw rollback;
+    }),
+
+    (error: unknown) => {
+      if (!(error instanceof Error)) {
+        return false;
+      }
+
+      return (
+        error.message.includes('23514') &&
+        error.message.includes('tasks_version_check') &&
+        error.message.includes('violates check constraint')
+      );
+    }
+  );
 });
