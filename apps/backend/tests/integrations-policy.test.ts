@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {matches,calendarId,retryable} from '../src/modules/integrations/policy.js';
+test('all specified conditions must match',()=>{assert.equal(matches({status:'DONE',priority:'HIGH'},{status:'DONE',priority:'LOW'}),false);assert.equal(matches({}, {status:'TODO',priority:'LOW'}),true);assert.equal(matches({status:'DONE'},{status:'DONE',priority:'HIGH'}),true);});
+test('calendar ids stable and tenant scoped',()=>{assert.equal(calendarId('a','b'),calendarId('a','b'));assert.notEqual(calendarId('a','b'),calendarId('c','b'));assert.match(calendarId('a','b'),/^[a-f0-9]{64}$/);});
+test('retry transient errors only',()=>{for(const s of [408,429,500,503])assert.equal(retryable(s),true);for(const s of [400,401,403,404])assert.equal(retryable(s),false);});

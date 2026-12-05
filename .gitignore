@@ -38,3 +38,8 @@ coverage/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Backup files
+*.backup
+*.bak
+*-backup-*/

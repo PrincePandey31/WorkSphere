@@ -14,6 +14,9 @@ import authRoutes from './modules/auth/auth.routes.js';
 import accessRoutes from './modules/auth/access.routes.js';
 import { requestId,errorHandler,ApiError,asyncRoute } from './middleware/errors.js';
 export const app=express();
+import integrationRoutes, {
+  webhookRoutes
+} from "./modules/integrations/routes.js";
 app.disable('x-powered-by');
 app.use(requestId,helmet(),cors({origin:authConfig.origin,credentials:true}),express.json({limit:'1mb'}),cookieParser());
 app.get('/health',(_req,res)=>{res.json({status:'healthy',service:'worksphere-api'});});
@@ -32,3 +35,19 @@ app.use('/api/v1',analyticsRoutes);
 app.use('/api/v1',accessRoutes);
 app.use((_req,_res,next)=>next(new ApiError(404,'NOT_FOUND','Resource not found')));
 app.use(errorHandler);
+app.use("/api/v1", integrationRoutes);
+app.use(
+  requestId,
+  helmet(),
+  cors({
+    origin: authConfig.origin,
+    credentials: true
+  })
+);
+
+app.use("/api/v1/webhooks", webhookRoutes);
+
+app.use(
+  express.json({ limit: "1mb" }),
+  cookieParser()
+);

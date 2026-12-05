@@ -1,0 +1,2 @@
+import {z} from 'zod';
+export const rule=z.object({name:z.string().trim().min(1).max(150),trigger:z.enum(['TASK_CREATED','TASK_UPDATED','TASK_STATUS_CHANGED','TASK_ASSIGNEE_ADDED']),conditions:z.object({status:z.enum(['TODO','IN_PROGRESS','IN_REVIEW','DONE','CANCELLED']).optional(),priority:z.enum(['LOW','MEDIUM','HIGH','URGENT']).optional()}).strict(),actions:z.array(z.enum(['EMAIL_ASSIGNEES','CALENDAR_DEADLINE','NOTIFY_ASSIGNEES'])).min(1).max(3).refine(a=>new Set(a).size===a.length),isEnabled:z.boolean().default(true)}).strict();

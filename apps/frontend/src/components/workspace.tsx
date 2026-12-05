@@ -9,6 +9,7 @@ import {Panel,Form,Rows,Action,ErrorText,useWrite,useRows,display,type Row} from
 import Projects from './projects';
 import Analytics from './analytics';
 import {MemberPicker,History} from './shared';
+import { Integrations } from "./integrations";
 const navigation=[['Overview',LayoutDashboard],['Projects',FolderKanban],['Analytics',LayoutDashboard],['Teams',Users],['Members',Users],['Invitations',Mail],['Audit history',Shield],['Settings',Settings]] as const;
 const nameField={name:'name',label:'Name',required:true,min:2,max:150};
 const descField={name:'description',label:'Description',type:'textarea',max:2000};
