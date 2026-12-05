@@ -1,0 +1,11 @@
+services:
+  api:
+    build: {context: .., dockerfile: apps/backend/Dockerfile, target: runtime}
+  migrate:
+    build: {context: .., dockerfile: apps/backend/Dockerfile, target: migrate}
+  frontend:
+    build:
+      context: ../apps/frontend
+      args: {NEXT_PUBLIC_API_URL: /api/v1}
+  analytics:
+    build: {context: ../services/analytics}

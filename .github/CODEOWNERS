@@ -1,0 +1,7 @@
+# Copy to CODEOWNERS and replace with actual authorized GitHub handles.
+* @YOUR_GITHUB_HANDLE
+/apps/backend/ @YOUR_BACKEND_REVIEWER
+/apps/frontend/ @YOUR_FRONTEND_REVIEWER
+/services/analytics/ @YOUR_PYTHON_REVIEWER
+/deploy/ @YOUR_DEPLOYMENT_REVIEWER
+/.github/ @YOUR_DEPLOYMENT_REVIEWER

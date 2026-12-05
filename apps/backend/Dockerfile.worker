@@ -1,0 +1,6 @@
+# The API and worker deliberately share the same compiled image.
+# Build the runtime target of apps/backend/Dockerfile for both services.
+ARG API_IMAGE
+FROM ${API_IMAGE}
+ENV WS_RUN_WORKER=yes
+CMD ["node","dist/modules/realtime/worker.js"]

@@ -1,0 +1,86 @@
+name: WorkSphere release
+on:
+  workflow_dispatch:
+    inputs:
+      production:
+        description: Promote to production after staging
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: worksphere-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require successful CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success" --jq '.total_count')
+          test "$count" -gt 0
+      - name: Build, scan and push immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          : > release.env
+          for kind in api migrate frontend analytics; do
+            image="$repo-$kind:$GITHUB_SHA"
+            case "$kind" in
+              api) docker build -f apps/backend/Dockerfile --target runtime -t "$image" .;;
+              migrate) docker build -f apps/backend/Dockerfile --target migrate -t "$image" .;;
+              frontend) docker build -t "$image" apps/frontend;;
+              analytics) docker build -t "$image" services/analytics;;
+            esac
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --exit-code 1 --severity HIGH,CRITICAL "$image"
+            docker push "$image"
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+            printf '%s_IMAGE=%s\n' "${kind^^}" "$digest" >> release.env
+          done
+      - uses: actions/upload-artifact@v4
+        with: {name: release-manifest, path: release.env}
+  staging:
+    needs: publish
+    runs-on: [self-hosted, linux, worksphere-staging]
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: release-manifest, path: deploy}
+      - name: Deploy staging
+        env:
+          HOST_DIR: ${{ vars.DEPLOY_DIR }}
+        run: |
+          test -n "$HOST_DIR" && test -f "$HOST_DIR/.env"
+          cp deploy/compose.yml deploy/nginx.conf deploy/release.sh deploy/rollback.sh deploy/smoke.sh deploy/release.env "$HOST_DIR/"
+          cd "$HOST_DIR"
+          bash release.sh release.env
+  production:
+    if: inputs.production
+    needs: staging
+    runs-on: [self-hosted, linux, worksphere-production]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: release-manifest, path: deploy}
+      - name: Promote exact staging release
+        env:
+          RELEASE_GATE: ${{ secrets.PRODUCTION_RELEASE_ENABLED }}
+          HOST_DIR: ${{ vars.DEPLOY_DIR }}
+        run: |
+          test "$RELEASE_GATE" = yes
+          test -n "$HOST_DIR" && test -f "$HOST_DIR/.env"
+          cp deploy/compose.yml deploy/nginx.conf deploy/release.sh deploy/rollback.sh deploy/smoke.sh deploy/release.env "$HOST_DIR/"
+          cd "$HOST_DIR"
+          bash release.sh release.env

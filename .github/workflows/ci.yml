@@ -1,0 +1,108 @@
+name: WorkSphere CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Install dependencies
+        run: |
+          npm ci --prefix apps/backend
+          npm ci --prefix apps/frontend
+          npm install --prefix e2e --no-audit
+          python -m venv services/analytics/venv
+          services/analytics/venv/bin/pip install -r services/analytics/requirements.txt pytest-cov ruff pip-audit
+          services/analytics/venv/bin/pip install -e services/analytics
+      - name: Isolated tests and coverage
+        shell: pwsh
+        run: |
+          . ./scripts/test-env.ps1
+          docker compose -p worksphere-phase12 -f compose.test.yml up -d --wait
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location apps/backend
+          foreach ($cmd in @('migrate deploy','generate','db seed')) {
+            $a=$cmd.Split(' '); npx prisma @a; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          npm run build; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path eslint.config.mjs) { npx eslint src tests; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          $testFiles=@(Get-ChildItem tests -Filter *.test.ts | ForEach-Object {$_.FullName})
+          npx c8 --all --include='src/**/*.ts' --exclude='src/generated/**' --reporter=text --reporter=lcov --reporter=html tsx --test --test-concurrency=1 @testFiles
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx redocly lint ../../docs/api/openapi.json; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          Push-Location apps/frontend
+          npx eslint src tests; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx tsc --noEmit; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx vitest run --coverage; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item Env:NODE_ENV
+          npm run build; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          Push-Location services/analytics
+          ./venv/bin/python -m pytest --cov=worksphere_analytics --cov=app --cov-report=term --cov-report=html
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./venv/bin/ruff check --select E9,F63,F7,F82 app worksphere_analytics tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Browser regression
+        shell: pwsh
+        run: |
+          . ./scripts/test-env.ps1
+          Push-Location e2e
+          npx playwright install --with-deps chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $api=Start-Process npm -ArgumentList 'run','dev' -WorkingDirectory "$PWD/apps/backend" -PassThru -RedirectStandardOutput /tmp/ws-api.log -RedirectStandardError /tmp/ws-api.err
+          $web=Start-Process npm -ArgumentList 'run','dev','--','--port','3500' -WorkingDirectory "$PWD/apps/frontend" -PassThru -RedirectStandardOutput /tmp/ws-web.log -RedirectStandardError /tmp/ws-web.err
+          try {
+            foreach ($url in @('http://localhost:5500/ready','http://localhost:3500/login')) {
+              $ok=$false
+              for($i=0;$i -lt 60;$i++){try { if((Invoke-WebRequest $url -TimeoutSec 3).StatusCode -eq 200){$ok=$true;break} } catch {}; Start-Sleep 2}
+              if(!$ok){throw "Service unavailable: $url"}
+            }
+            Push-Location e2e
+            npm test; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally { Stop-Process -Id $api.Id,$web.Id -ErrorAction SilentlyContinue }
+      - name: Dependency vulnerability checks
+        run: |
+          npm audit --prefix apps/backend --audit-level=high
+          npm audit --prefix apps/frontend --audit-level=high
+          npm audit --prefix e2e --audit-level=high
+          services/analytics/venv/bin/pip-audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: |
+            apps/backend/coverage
+            apps/frontend/coverage
+            services/analytics/htmlcov
+          retention-days: 7
+      - name: Cleanup
+        if: always()
+        run: docker compose -p worksphere-phase12 -f compose.test.yml down -v
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build all images
+        run: |
+          docker build -f apps/backend/Dockerfile --target runtime -t ws-api:ci .
+          docker build -f apps/backend/Dockerfile --target migrate -t ws-migrate:ci .
+          docker build -t ws-frontend:ci apps/frontend
+          docker build -t ws-analytics:ci services/analytics
+      - name: Scan images
+        run: |
+          for img in ws-api:ci ws-migrate:ci ws-frontend:ci ws-analytics:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --exit-code 1 --severity HIGH,CRITICAL "$img"
+          done
