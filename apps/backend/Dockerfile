@@ -1,9 +1,21 @@
+
 FROM node:22-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 FROM base AS build
 COPY apps/backend/package*.json ./
-RUN npm ci
+RUN --mount=type=cache,id=worksphere-npm,target=/root/.npm,sharing=locked \
+    npm ci \
+    --prefer-offline \
+    --maxsockets=3 \
+    --fetch-retries=3 \
+    --fetch-retry-mintimeout=10000 \
+    --fetch-retry-maxtimeout=60000 \
+    --fetch-timeout=300000 \
+    --no-audit \
+    --no-fund \
+    --loglevel=verbose \
+    --foreground-scripts
 COPY apps/backend/ ./
 RUN DATABASE_URL=postgresql://unused:unused@localhost:5432/unused npx prisma generate && npm run build
 FROM build AS migrate

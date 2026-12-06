@@ -1,0 +1,48 @@
+name: worksphere-observability
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=2GB]
+    volumes: [./prometheus.yml:/etc/prometheus/prometheus.yml:ro, ./alerts.yml:/etc/prometheus/alerts.yml:ro, prom:/prometheus]
+    ports: ['127.0.0.1:9090:9090']
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    volumes: [./blackbox.yml:/etc/blackbox_exporter/config.yml:ro]
+  node:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    pid: host
+    command: [--path.rootfs=/host]
+    volumes: ['/:/host:ro,rslave']
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    volumes: [./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro, alerts:/alertmanager]
+    ports: ['127.0.0.1:9093:9093']
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes: [grafana:/var/lib/grafana, ./datasources.yml:/etc/grafana/provisioning/datasources/default.yml:ro]
+    ports: ['127.0.0.1:3001:3000']
+  loki:
+    image: grafana/loki:3.5.3
+    restart: unless-stopped
+    command: [-config.file=/etc/loki/worksphere.yml]
+    volumes: [loki:/loki, ./loki.yml:/etc/loki/worksphere.yml:ro]
+  alloy:
+    image: grafana/alloy:v1.10.0
+    restart: unless-stopped
+    user: '0:0'
+    command: [run, --storage.path=/var/lib/alloy, /etc/alloy/config.alloy]
+    volumes: [./config.alloy:/etc/alloy/config.alloy:ro, /var/log/journal:/var/log/journal:ro, /run/log/journal:/run/log/journal:ro, /etc/machine-id:/etc/machine-id:ro, alloy:/var/lib/alloy]
+volumes:
+  prom: {}
+  alerts: {}
+  grafana: {}
+  loki: {}
+  alloy: {}

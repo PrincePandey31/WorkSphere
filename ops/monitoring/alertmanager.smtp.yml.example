@@ -1,0 +1,16 @@
+global:
+  smtp_smarthost: 'smtp.example.com:587'
+  smtp_from: 'monitor@example.com'
+  smtp_auth_username: 'monitor@example.com'
+  smtp_auth_password_file: /run/secrets/smtp_password
+  smtp_require_tls: true
+route:
+  receiver: ops-email
+  group_by: [alertname, instance]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: ops-email
+    email_configs:
+      - to: 'operator@example.com'
+        send_resolved: true

@@ -1,0 +1,22 @@
+loki.source.journal "containers" {
+  max_age = "24h"
+  relabel_rules = loki.relabel.containers.rules
+  forward_to = [loki.write.local.receiver]
+}
+loki.relabel "containers" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal_container_name"]
+    regex = "worksphere-.*"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__journal_container_name"]
+    target_label = "container"
+  }
+}
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -1,0 +1,24 @@
+groups:
+  - name: worksphere
+    rules:
+      - alert: EndpointDown
+        expr: probe_success == 0 or up{job="uptime"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: 'WorkSphere endpoint probe failed'}
+      - alert: HostMetricsMissing
+        expr: up{job="host"} == 0
+        for: 2m
+        labels: {severity: warning}
+      - alert: LowMemory
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 5m
+        labels: {severity: warning}
+      - alert: LowDisk
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 5m
+        labels: {severity: warning}
+      - alert: TLSExpirySoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 1209600
+        for: 5m
+        labels: {severity: warning}

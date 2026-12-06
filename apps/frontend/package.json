@@ -39,5 +39,19 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "engine": {
+      "io-client": {
+        "ws": "8.23.0"
+      }
+    },
+    "socket": {
+      "io-client": {
+        "socket": {
+          "io-parser": "4.2.7"
+        }
+      }
+    }
   }
 }

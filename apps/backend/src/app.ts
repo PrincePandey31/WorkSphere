@@ -16,7 +16,9 @@ import swaggerUi from "swagger-ui-express";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { requestId,errorHandler,ApiError,asyncRoute } from './middleware/errors.js';
-export const app=express();
+export const app = express();
+
+app.set("trust proxy", 1);
 import integrationRoutes, {
   webhookRoutes
 } from "./modules/integrations/routes.js";

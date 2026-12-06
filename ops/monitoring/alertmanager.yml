@@ -1,0 +1,6 @@
+route:
+  receiver: local-only
+  group_by: [alertname, instance]
+receivers:
+  - name: local-only
+# Configure a real SMTP or webhook receiver before claiming notification delivery.
